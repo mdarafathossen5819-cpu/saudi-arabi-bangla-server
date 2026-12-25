@@ -1,0 +1,1 @@
+{"description":"সৌদি আরবি বাংলা — প্রিমিয়াম অর্ডার সার্ভার","engines":{"node":">=18"},"main":"server.js","name":"saudi-arabi-bangla-server","scripts":{"start":"node server.js"},"version":"1.0.0"}
