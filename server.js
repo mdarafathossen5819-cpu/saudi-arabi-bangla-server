@@ -58,9 +58,9 @@ async function load(){
  const d=await r.json();const box=document.getElementById('list');
  if(!d.orders.length){box.innerHTML='<p>কোনো অর্ডার নেই।</p>';return}
  box.innerHTML=d.orders.map(o=>'<div class="card"><b>'+esc(o.name)+'</b> — <span class="st">'+st(o.status)+'</span><br>'+
- '<small>'+new Date(o.time).toLocaleString()+'</small><br>Gmail: '+esc(o.gmail)+'<br>মাধ্যম: '+esc(o.method)+
+ '<small>'+new Date(o.time).toLocaleString()+'</small><br>মাধ্যম: '+esc(o.method)+
  '<br>যে নম্বর থেকে টাকা পাঠিয়েছে: <b>'+esc(o.sender)+'</b><br>টাকার পরিমাণ: <b>'+esc(o.amount)+' টাকা</b>'+
- '<br>ট্রানজেকশন আইডি: <b>'+esc(o.trx)+'</b><br>WhatsApp: '+esc(o.wa)+
+ '<br>ট্রানজেকশন আইডি: <b>'+esc(o.trx)+'</b>'+
  (o.status==='pending'?'<br><br><button class="ok" onclick="decide(\\''+o.id+'\\',\\'confirm\\')">✅ Confirm — প্রিমিয়াম চালু করুন</button>'+
  '<button class="no" onclick="decide(\\''+o.id+'\\',\\'reject\\')">❌ Reject</button>':'')+'</div>').join('');
 }
@@ -87,30 +87,27 @@ const server = http.createServer(async (req, res) => {
     const o = {
       id: crypto.randomBytes(6).toString('hex'),
       time: Date.now(),
-      name: clean(b.name, 100), gmail: clean(b.gmail, 120).toLowerCase(),
+      name: clean(b.name, 100), gmail: '',
       method: clean(b.method, 20), sender: clean(b.sender, 30),
       amount: clean(b.amount, 20), trx: clean(b.trx, 60),
       wa: clean(b.wa, 30), device: clean(b.device, 60),
       status: 'pending'
     };
-    if (!o.name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.gmail) || !o.sender || !o.trx)
-      return send(res, 400, { ok: false, error: 'নাম, Gmail, পাঠানো নম্বর ও ট্রানজেকশন আইডি লাগবে' });
-    // একই Gmail-এর পুরনো অপেক্ষমাণ অর্ডার থাকলে সেটাই আপডেট
-    const old = db.orders.find(x => x.gmail === o.gmail && x.status === 'pending');
+    if (!o.name || !o.sender || !o.trx || !o.device)
+      return send(res, 400, { ok: false, error: 'নাম, পাঠানো নম্বর ও ট্রানজেকশন আইডি লাগবে' });
+    // একই ফোনের (device) পুরনো অপেক্ষমাণ অর্ডার থাকলে সেটাই আপডেট
+    const old = db.orders.find(x => x.device === o.device && x.status === 'pending');
     if (old) Object.assign(old, o, { id: old.id });
     else db.orders.unshift(o);
     save(db);
     return send(res, 200, { ok: true, status: 'pending' });
   }
 
-  // অ্যাপ আনলক হয়েছে কিনা দেখে (Gmail অথবা device id দিয়ে)
+  // অ্যাপ আনলক হয়েছে কিনা দেখে (device id দিয়ে — Confirm করলে ওই ফোনেই চালু হবে)
   if (url.pathname === '/api/status' && req.method === 'GET') {
-    const gmail = clean(url.searchParams.get('gmail'), 120).toLowerCase();
     const device = clean(url.searchParams.get('device'), 60);
-    const hit = db.orders.find(o => o.status === 'confirmed' &&
-      ((gmail && o.gmail === gmail) || (device && o.device === device)));
-    const pend = db.orders.find(o => o.status === 'pending' &&
-      ((gmail && o.gmail === gmail) || (device && o.device === device)));
+    const hit = device && db.orders.find(o => o.status === 'confirmed' && o.device === device);
+    const pend = device && db.orders.find(o => o.status === 'pending' && o.device === device);
     return send(res, 200, { unlocked: !!hit, pending: !!pend });
   }
 
